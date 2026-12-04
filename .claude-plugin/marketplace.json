@@ -1,0 +1,11 @@
+{
+  "name": "claude-token-kit",
+  "owner": { "name": "Yaser" },
+  "plugins": [
+    {
+      "name": "token-saver",
+      "source": "./laptop-plugin",
+      "description": "Laptop only: /token-setup and /token-report for lower Claude Code token usage."
+    }
+  ]
+}
