@@ -5,6 +5,7 @@ echo "$*" >> "${STUB_LOG:-/dev/null}"
 state="${STUB_STATE:-/tmp/stub-plugins}"; touch "$state"
 costs="${STUB_COSTS:-/dev/null}"
 case "$1 $2" in
+  "-p /context") cat "${STUB_CONTEXT:-/dev/null}";;
   "--version "*) echo "9.9.9 (Claude Code)";;
   "plugin list")
     if [ "$3" = "--json" ]; then

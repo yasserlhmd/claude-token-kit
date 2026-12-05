@@ -242,18 +242,39 @@ def test_doctor_cloud_and_global_rtk_hooks_are_one_rewriter(doc):
     assert "rewriters" not in out
 
 
-def test_doctor_ranks_heavy_plugins_and_caches(doc):
-    doc.costs.write_text("social@synced 25,078\nbiz@synced 8.8k\ntiny@synced 90\n")
+CONTEXT = """## Context Usage
+| Category | Tokens | Percentage |
+| Skills | 9.8k | 1.0% |
+| Custom agents | 4.4k | 0.4% |
+| Agent Type | Source | Tokens |
+| brand:writer | Plugin | 1.2k |
+| Skill | Source | Tokens |
+| social:hooks | Plugin (social) | ~7k |
+| social:reels | Plugin (social) | ~3.5k |
+| brand:voice | Plugin (brand) | ~900 |
+| tiny:one | Plugin (tiny) | < 20 |
+| my-skill | User | ~100 |
+"""
+
+
+def test_doctor_ranks_plugins_from_real_context_and_caches(doc, tmp_path):
+    ctx = tmp_path / "ctx.md"
+    ctx.write_text(CONTEXT)
+    doc.env["STUB_CONTEXT"] = str(ctx)
     out = doc()
-    assert "3 plugins add ~33968 tokens" in out and out.index("social@synced ~25078") < out.index("biz@synced ~8800")
-    calls = doc.log.read_text().count("plugin details")
+    assert "take ~12620 tokens" in out
+    assert out.index("social ~10500") < out.index("brand ~2100") < out.index("tiny ~20")
+    assert "my-skill" not in out
+    calls = doc.log.read_text().count("-p /context")
     doc()
-    assert doc.log.read_text().count("plugin details") == calls, "second run must reuse the cached costs"
+    assert doc.log.read_text().count("-p /context") == calls, "second run must reuse the cached measurement"
 
 
-def test_doctor_light_plugins_are_fine(doc):
-    doc.costs.write_text("a@x 900\nb@x 1200\n")
-    assert "plugins add" not in doc()
+def test_doctor_light_plugins_are_fine(doc, tmp_path):
+    ctx = tmp_path / "ctx.md"
+    ctx.write_text("| Skill | Source | Tokens |\n| a:b | Plugin (a) | ~900 |\n")
+    doc.env["STUB_CONTEXT"] = str(ctx)
+    assert "plugin skill" not in doc()
 
 
 def test_doctor_cache_share_only_with_real_usage(doc, tmp_path):

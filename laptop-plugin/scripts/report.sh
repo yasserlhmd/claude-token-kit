@@ -46,8 +46,11 @@ if [ -f "$HOME/.claude/token-kit.json" ] && have jq; then
   echo "token-kit added: $(jq -r '(.added // []) | join(", ")' "$HOME/.claude/token-kit.json")"
 fi
 
-if [ -s "$HOME/.claude/token-kit-plugin-costs.tsv" ]; then
-  echo "heaviest plugins (always-on tokens per session):"; head -5 "$HOME/.claude/token-kit-plugin-costs.tsv" | awk -F'\t' '{printf "  %7d  %s\n", $1, $2}'
+ctx="$HOME/.claude/token-kit-context-$(printf '%s' "$PWD" | cksum | cut -d' ' -f1).txt"
+if [ -s "$ctx" ]; then
+  echo "measured at session start (/context): $(grep -E '^\| (Skills|Custom agents|MCP tools|Memory files) \|' "$ctx" | awk -F'|' '{gsub(/^ +| +$/,"",$2); gsub(/ /,"",$3); printf "%s%s %s", (NR>1?", ":""), $2, $3}')"
+  echo "heaviest plugins (tokens per session):"
+  awk -F'|' '/\| Plugin/ { n=$2; gsub(/^ +| +$/,"",n); split(n,a,":"); t=$4; gsub(/[ ~<]/,"",t); m=1; if (t ~ /k$/) {sub(/k$/,"",t); m=1000}; s[a[1]]+=t*m } END { for (p in s) printf "%d\t%s\n", s[p], p }' "$ctx" | sort -rn | head -5 | awk -F'\t' '{printf "  %6d  %s\n", $1, $2}'
 fi
 
 echo; echo "== Doctor =="

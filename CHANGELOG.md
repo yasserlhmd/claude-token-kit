@@ -1,8 +1,14 @@
 # Changelog
 
+## 1.3.1
+
+- **Correction: plugin costs are now measured, not projected.** 1.3.0 ranked plugins with `claude plugin details`, whose projection overstates the real cost (about 67,000 tokens projected against about 15,700 measured on the same account). The doctor now reads `/context` from a real session start, which reflects Claude Code's trimmed skill list and gives the true per-plugin share. Measured once a day per project.
+- Tested and documented: project settings (`enabledPlugins: false`) do not switch off plugins synced from claude.ai; only the account setting does.
+- Why the kit does not switch plugins on and off per prompt: the skill list loads at session start, skill bodies already load only when a prompt needs them, and changing tools mid-session breaks the prompt cache, which costs more than it saves.
+
 ## 1.3.0
 
-- **Doctor.** `token-doctor.sh` (in repos as `.claude/token-doctor.sh`, on laptops inside the plugin) names concrete fixes and changes nothing. Its biggest check measures each plugin's always-on cost with `claude plugin details` and names the heaviest ones; on the maintainer's account 37 plugins added about 67,000 tokens to every session, half of it from two plugins. Costs are cached for a day, so reports stay fast (about 3 seconds warm).
+- **Doctor.** `token-doctor.sh` (in repos as `.claude/token-doctor.sh`, on laptops inside the plugin) names concrete fixes and changes nothing. It ranks plugins by their always-on cost (see 1.3.1: projections were replaced by measurements). Costs are cached for a day, so reports stay fast (about 3 seconds warm).
 - **Savings over time.** `/token-report` shows the last 7 days from RTK's own history next to Claude usage per day and the prompt-cache share, without storing anything new.
 - Fixed: plugin counts came from counting output lines (149 instead of 37); they now use `claude plugin list --json`. The context-mode check uses JSON too.
 - Fixed: no false "low cache share" warning when there is no usage data yet.

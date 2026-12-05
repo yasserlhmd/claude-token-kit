@@ -11,7 +11,7 @@ Fewer tokens per Claude Code session, from the phone or the laptop. Nothing over
 | Read denies (`node_modules`, `dist`, `build`...) | Everywhere | Keeps Claude out of generated files |
 | Tiny personal rules (setup script) | Cloud sessions | Terse replies, ranged reads, subagents for searches |
 | `/token-report` | Everywhere | Savings over the last 7 days (RTK and Claude usage, prompt-cache share), the heaviest plugins by measured always-on tokens, and a doctor that names each fix |
-| `token-doctor.sh` | Everywhere | Read-only checks: plugins that add the most tokens to every session, MCP `alwaysLoad`, tool search turned off, Opus as default, CLAUDE.md size and `@` imports, more than one output rewriter, low prompt-cache share |
+| `token-doctor.sh` | Everywhere | Read-only checks: plugins that add the most tokens to every session (measured with `/context`), MCP `alwaysLoad`, tool search turned off, Opus as default, CLAUDE.md size and `@` imports, more than one output rewriter, low prompt-cache share |
 | `laptop-plugin/` (`token-saver`) | Laptop only | `/token-setup` installs RTK globally, context-mode, ccusage |
 
 ## Phone setup (once)
@@ -47,6 +47,10 @@ Every part can be undone and only removes what the kit added:
   Your own settings, hooks and commands stay. If you had set `model: sonnet` or one of the kit's read denies yourself, re-add it after.
 - **The cloud environment:** clear the Setup script and remove `CLAUDE_CODE_SUBAGENT_MODEL`.
 - **A laptop:** run `/token-setup --uninstall` in Claude Code. It reads `~/.claude/token-kit.json`, the list of what it added, and removes only those settings, the RTK hook and context-mode. Binaries stay installed.
+
+## What it does not do
+
+It does not switch plugins on and off per prompt. Claude already loads a skill's full instructions only when a prompt needs it; only the short skill list loads at session start, and changing it mid-session would break the prompt cache and cost more. Plugins synced from claude.ai can only be switched off in your account settings (tested: project settings do not affect them).
 
 ## Status
 

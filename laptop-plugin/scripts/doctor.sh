@@ -39,22 +39,20 @@ if have rtk && rtk gain >/dev/null 2>&1; then
   fi
 fi
 
-# Plugins: measured always-on cost (claude plugin details), cached for a day so reports stay fast.
-if have claude && have jq; then
-  cache="$HOME/.claude/token-kit-plugin-costs.tsv"
+# Plugins: real cost measured with /context (local command), per project, cached for a day.
+if have claude; then
+  key=$(printf '%s' "$PWD" | cksum | cut -d' ' -f1)
+  cache="$HOME/.claude/token-kit-context-$key.txt"
   if [ ! -s "$cache" ] || [ -n "$(find "$cache" -mmin +1440 2>/dev/null)" ]; then
     mkdir -p "$HOME/.claude"
-    claude plugin list --json 2>/dev/null | jq -r '.[]? | select(.enabled != false) | .id' | while read -r id; do
-      c=$(timeout 30 claude plugin details "$id" 2>/dev/null | grep -m1 'Always-on' | grep -oE '~[0-9.,]+k?' | head -1 | tr -d '~,')
-      case "$c" in *k) c=$(awk "BEGIN{print int(${c%k}*1000)}");; "") c=0;; esac
-      printf '%s\t%s\n' "$c" "$id"
-    done | sort -rn > "$cache.tmp" && mv "$cache.tmp" "$cache"
+    timeout 90 claude -p "/context" > "$cache.tmp" 2>/dev/null && grep -q '| Plugin' "$cache.tmp" && mv "$cache.tmp" "$cache" || rm -f "$cache.tmp"
   fi
   if [ -s "$cache" ]; then
-    total=$(awk -F'\t' '{s+=$1} END{print s+0}' "$cache"); count=$(wc -l < "$cache")
-    if [ "$total" -gt 15000 ]; then
-      top=$(head -3 "$cache" | awk -F'\t' '{printf "%s%s ~%d", (NR>1?", ":""), $2, $1}')
-      fix "$count plugins add ~$total tokens to every session. Heaviest: $top. Disable the ones you don't use weekly (synced ones at claude.ai > Customize > Plugins, others with /plugin)"
+    ranked=$(awk -F'|' '/\| Plugin/ { n=$2; gsub(/^ +| +$/,"",n); split(n,a,":"); t=$4; gsub(/[ ~<]/,"",t); m=1; if (t ~ /k$/) {sub(/k$/,"",t); m=1000}; s[a[1]]+=t*m } END { for (p in s) printf "%d\t%s\n", s[p], p }' "$cache" | sort -rn)
+    total=$(printf '%s\n' "$ranked" | awk -F'\t' '{s+=$1} END{print s+0}')
+    if [ "$total" -gt 12000 ]; then
+      top=$(printf '%s\n' "$ranked" | head -3 | awk -F'\t' '{printf "%s%s ~%d", (NR>1?", ":""), $2, $1}')
+      fix "plugin skill and agent lists take ~$total tokens at the start of every session (cached after the first message). Heaviest: $top. Disable plugins you don't use weekly (synced ones at claude.ai > Customize > Plugins; project settings cannot switch synced plugins off)"
     fi
   fi
 fi
