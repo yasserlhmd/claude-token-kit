@@ -96,7 +96,7 @@ if is_rtk; then
 fi
 
 step "3. context-mode (sandboxes bulky MCP / web-fetch output)"
-if claude plugin list 2>/dev/null | grep -qi 'context-mode'; then
+if claude plugin list --json 2>/dev/null | jq -e 'any(.[]?; .id | startswith("context-mode@"))' >/dev/null 2>&1; then
   skip "context-mode already installed"
 else
   claude plugin marketplace add mksglu/context-mode >/dev/null 2>&1 || true

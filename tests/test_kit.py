@@ -40,7 +40,8 @@ def test_bootstrap_fresh_repo(tmp_path):
     s = settings(tmp_path)
     assert s["model"] == "sonnet" and s["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "haiku"
     assert [h["command"] for h in s["hooks"]["PreToolUse"][0]["hooks"]] == ['sh "$CLAUDE_PROJECT_DIR"/.claude/hooks/rtk-cloud.sh']
-    assert (tmp_path / ".claude/hooks/rtk-cloud.sh").exists() and (tmp_path / ".claude/commands/token-report.md").exists()
+    for f in ("hooks/rtk-cloud.sh", "commands/token-report.md", "token-doctor.sh"):
+        assert (tmp_path / ".claude" / f).exists(), f
 
 
 def mine():
@@ -165,7 +166,7 @@ def test_report_runs_with_stubs(tmp_path):
     r = run(["bash", str(KIT / "laptop-plugin/scripts/report.sh")], cwd=tmp_path,
             env={"HOME": str(home), "PATH": f"{STUBS}:/usr/local/bin:/usr/bin:/bin"})
     assert r.returncode == 0
-    for part in ("Current 5-hour block", "RTK savings", "Always-loaded context", "global CLAUDE.md: 2 lines"):
+    for part in ("Current 5-hour block", "Savings over time", "Always-loaded context", "global CLAUDE.md: 2 lines"):
         assert part in r.stdout, part
 
 
@@ -197,3 +198,81 @@ def test_shellcheck_clean():
     scripts = [str(f) for f in KIT.rglob("*.sh") if ".git" not in f.parts] + [str(STUBS / "claude")]
     r = run([sc, "-S", "warning", *scripts])
     assert r.returncode == 0, r.stdout
+
+
+# ---------------------------------------------------------------- doctor
+
+@pytest.fixture()
+def doc(tmp_path):
+    home, repo = tmp_path / "home", tmp_path / "repo"
+    (home / ".claude").mkdir(parents=True)
+    repo.mkdir()
+    log, costs = tmp_path / "calls.log", tmp_path / "costs"
+    costs.write_text("")
+    env = {"HOME": str(home), "PATH": f"{STUBS}:/usr/local/bin:/usr/bin:/bin", "STUB_LOG": str(log),
+           "STUB_STATE": str(tmp_path / "plugins"), "STUB_COSTS": str(costs)}
+
+    def go():
+        r = run(["bash", str(KIT / ".claude/token-doctor.sh")], cwd=repo, env=env)
+        assert r.returncode == 0, r.stderr
+        return r.stdout
+    go.home, go.repo, go.log, go.costs, go.env = home, repo, log, costs, env
+    return go
+
+
+def test_doctor_clean_setup_has_no_fixes(doc):
+    assert doc().strip() == "[ok] no fixes found"
+
+
+def test_doctor_names_each_waste(doc):
+    (doc.home / ".claude/settings.json").write_text(json.dumps({"model": "opus", "env": {"ENABLE_TOOL_SEARCH": "false"},
+        "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "rtk hook claude"}, {"type": "command", "command": "caveman-compress"}]}]}}))
+    (doc.repo / ".mcp.json").write_text(json.dumps({"mcpServers": {"a": {"command": "x", "alwaysLoad": True}, "b": {"command": "y"}}}))
+    (doc.repo / "CLAUDE.md").write_text("line\n" * 250 + "@a.md\n@b.md\n@c.md\n@d.md\n")
+    out = doc()
+    for needle in ("ENABLE_TOOL_SEARCH", "Opus the default", "1 MCP server(s) with alwaysLoad", "2 different Bash output rewriters",
+                   "CLAUDE.md is 254 lines", "imports 4 files"):
+        assert needle in out, needle
+
+
+def test_doctor_cloud_and_global_rtk_hooks_are_one_rewriter(doc):
+    (doc.home / ".claude/settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "rtk hook claude"}]}]}}))
+    bootstrap(doc.repo)
+    out = doc()
+    assert "rewriters" not in out
+
+
+def test_doctor_ranks_heavy_plugins_and_caches(doc):
+    doc.costs.write_text("social@synced 25,078\nbiz@synced 8.8k\ntiny@synced 90\n")
+    out = doc()
+    assert "3 plugins add ~33968 tokens" in out and out.index("social@synced ~25078") < out.index("biz@synced ~8800")
+    calls = doc.log.read_text().count("plugin details")
+    doc()
+    assert doc.log.read_text().count("plugin details") == calls, "second run must reuse the cached costs"
+
+
+def test_doctor_light_plugins_are_fine(doc):
+    doc.costs.write_text("a@x 900\nb@x 1200\n")
+    assert "plugins add" not in doc()
+
+
+def test_doctor_cache_share_only_with_real_usage(doc, tmp_path):
+    js = tmp_path / "cc.json"
+    doc.env["STUB_CCUSAGE_JSON"] = str(js)
+    js.write_text(json.dumps({"totals": {"inputTokens": 0, "cacheReadTokens": 0, "cacheCreationTokens": 0}}))
+    assert "prompt cache" not in doc()
+    js.write_text(json.dumps({"totals": {"inputTokens": 800000, "cacheReadTokens": 200000, "cacheCreationTokens": 0}}))
+    assert "only 20% of input came from the prompt cache" in doc()
+
+
+def test_doctor_copies_are_identical():
+    assert (KIT / ".claude/token-doctor.sh").read_bytes() == (KIT / "laptop-plugin/scripts/doctor.sh").read_bytes()
+
+
+def test_report_shows_savings_section_and_doctor(tmp_path):
+    home = tmp_path / "h"
+    (home / ".claude").mkdir(parents=True)
+    path = f"{STUBS}:{Path(str(RTK)).parent}:/usr/local/bin:/usr/bin:/bin"
+    r = run(["bash", str(KIT / "laptop-plugin/scripts/report.sh")], cwd=tmp_path, env={"HOME": str(home), "PATH": path, "XDG_DATA_HOME": str(home / ".local/share")})
+    assert r.returncode == 0
+    assert "Savings over time (last 7 days)" in r.stdout and "== Doctor ==" in r.stdout and "[ok] no fixes found" in r.stdout

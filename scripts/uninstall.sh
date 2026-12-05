@@ -4,7 +4,7 @@
 set -euo pipefail
 command -v jq >/dev/null || { echo "jq is required"; exit 1; }
 
-rm -f .claude/hooks/rtk-cloud.sh
+rm -f .claude/hooks/rtk-cloud.sh .claude/token-doctor.sh
 rmdir .claude/hooks 2>/dev/null || true
 if [ -f .claude/commands/token-report.md ] && grep -q "Token savings and context bloat" .claude/commands/token-report.md; then
   rm -f .claude/commands/token-report.md

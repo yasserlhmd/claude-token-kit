@@ -1,33 +1,55 @@
 #!/usr/bin/env bash
-# Compact token-usage report. Read-only, no installs.
+# Compact token-usage report: current block, savings over time, always-loaded context, doctor. Read-only.
 set -uo pipefail
 have() { command -v "$1" >/dev/null 2>&1; }
+HERE="$(cd "$(dirname "$0")" && pwd)"
 S="$HOME/.claude/settings.json"
+SINCE="$(date -d '6 days ago' +%Y%m%d 2>/dev/null || date -v-6d +%Y%m%d)"
+CC() { if have ccusage; then ccusage "$@"; else npx -y ccusage@latest "$@"; fi; }
+
+DOCTOR="$(bash "$HERE/doctor.sh")"   # first: it builds the plugin cost cache shown below
 
 echo "== Current 5-hour block =="
-if have ccusage; then ccusage blocks --active 2>/dev/null | tail -n 15
-else npx -y ccusage@latest blocks --active 2>/dev/null | tail -n 15 || echo "ccusage unavailable"; fi
+CC blocks --active 2>/dev/null | tail -n 12 || echo "ccusage unavailable"
 
-echo; echo "== Last 7 days =="
-if have ccusage; then ccusage daily --since "$(date -d '7 days ago' +%Y%m%d)" 2>/dev/null | tail -n 14; fi
-
-echo; echo "== RTK savings =="
-if have rtk && rtk --help 2>&1 | grep -qi gain; then rtk gain 2>/dev/null | head -n 15
-else echo "rtk not installed (run /token-setup)"; fi
+echo; echo "== Savings over time (last 7 days) =="
+if have rtk && rtk gain >/dev/null 2>&1 && have jq; then
+  rtk gain --all --format json 2>/dev/null | jq -r --arg since "$SINCE" '
+    ([.daily[]? | select((.date | gsub("-"; "")) >= $since)]) as $d
+    | "RTK saved per day (tokens kept out of Claude):",
+      ($d[] | "  \(.date)  \(.saved_tokens) saved of \(.input_tokens) (\(.savings_pct | floor)%) in \(.commands) commands"),
+      (if ($d | length) == 0 then "  nothing yet: RTK counts once Claude runs shell commands" else
+       "  7-day total: \([$d[].saved_tokens] | add) tokens saved" end),
+      "  since install: \(.summary.total_saved) tokens saved in \(.summary.total_commands) commands"' 2>/dev/null \
+    || echo "RTK history unavailable"
+else
+  echo "rtk not installed (run /token-setup)"
+fi
+if have jq; then
+  CC daily --json --since "$SINCE" 2>/dev/null | jq -r '
+    "Claude usage per day (all tokens, incl. cache):",
+    (.daily[]? | "  \(.date)  \(.totalTokens) tokens"),
+    (.totals | if . and (((.inputTokens // 0) + (.cacheReadTokens // 0)) > 100000) then "  cache share: \(((.cacheReadTokens // 0) * 100 / (((.inputTokens // 0) + (.cacheReadTokens // 0) + (.cacheCreationTokens // 0)) + 0.0001)) | round)% of input came from the prompt cache (higher is cheaper)" else empty end)' 2>/dev/null \
+    || echo "Claude usage history unavailable"
+fi
 
 echo; echo "== Always-loaded context =="
 [ -f "$HOME/.claude/CLAUDE.md" ] && echo "global CLAUDE.md: $(wc -l < "$HOME/.claude/CLAUDE.md") lines (target < 200)"
 [ -f CLAUDE.md ] && echo "./CLAUDE.md: $(wc -l < CLAUDE.md) lines"
 if [ -f "$S" ] && have jq; then
-  echo "model: $(jq -r '.model // "default"' "$S")  |  subagents: $(jq -r '.env.CLAUDE_CODE_SUBAGENT_MODEL // "default"' "$S")"
-  echo "PreToolUse hooks: $(jq '[.hooks.PreToolUse[]?] | length' "$S")"
+  echo "model: $(jq -r '.model // "default"' "$S")  |  subagents: $(jq -r '.env.CLAUDE_CODE_SUBAGENT_MODEL // "default"' "$S")  |  PreToolUse hooks: $(jq '[.hooks.PreToolUse[]?] | length' "$S")"
 fi
-have claude && echo "MCP servers configured: $(claude mcp list 2>/dev/null | grep -c ':' || echo '?')"
 if have claude; then
-  plugins=$(claude plugin list 2>/dev/null | grep -c . || true)
-  echo "plugins installed: ${plugins:-?} (each adds its skill descriptions to every request)"
+  echo "MCP servers: $(claude mcp list 2>/dev/null | grep -c ':' || true)  |  plugins enabled: $(claude plugin list --json 2>/dev/null | jq '[.[]? | select(.enabled != false)] | length' 2>/dev/null || echo '?')"
 fi
 if [ -f "$HOME/.claude/token-kit.json" ] && have jq; then
   echo "token-kit added: $(jq -r '(.added // []) | join(", ")' "$HOME/.claude/token-kit.json")"
 fi
+
+if [ -s "$HOME/.claude/token-kit-plugin-costs.tsv" ]; then
+  echo "heaviest plugins (always-on tokens per session):"; head -5 "$HOME/.claude/token-kit-plugin-costs.tsv" | awk -F'\t' '{printf "  %7d  %s\n", $1, $2}'
+fi
+
+echo; echo "== Doctor =="
+echo "$DOCTOR"
 exit 0

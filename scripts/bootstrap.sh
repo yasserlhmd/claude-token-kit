@@ -9,6 +9,7 @@ command -v jq >/dev/null || { echo "jq is required"; exit 1; }
 mkdir -p .claude/hooks .claude/commands
 curl -fsSL "$KIT/.claude/hooks/rtk-cloud.sh" -o .claude/hooks/rtk-cloud.sh
 chmod +x .claude/hooks/rtk-cloud.sh
+curl -fsSL "$KIT/.claude/token-doctor.sh" -o .claude/token-doctor.sh
 [ -e .claude/commands/token-report.md ] || curl -fsSL "$KIT/.claude/commands/token-report.md" -o .claude/commands/token-report.md
 
 kit_settings="$(curl -fsSL "$KIT/.claude/settings.json")"

@@ -1,2 +1,3 @@
 #!/bin/sh
-echo "ccusage stub: $*"
+# Fake ccusage: $STUB_CCUSAGE_JSON is printed for --json calls.
+case "$*" in *--json*) cat "${STUB_CCUSAGE_JSON:-/dev/null}" 2>/dev/null || echo '{}';; *) echo "ccusage stub: $*";; esac

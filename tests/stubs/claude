@@ -1,10 +1,16 @@
 #!/bin/sh
 # Fake Claude Code CLI for tests: logs calls, remembers installed plugins in $STUB_STATE.
+# $STUB_COSTS (optional): lines "id cost" for plugin list/details.
 echo "$*" >> "${STUB_LOG:-/dev/null}"
 state="${STUB_STATE:-/tmp/stub-plugins}"; touch "$state"
+costs="${STUB_COSTS:-/dev/null}"
 case "$1 $2" in
   "--version "*) echo "9.9.9 (Claude Code)";;
-  "plugin list") cat "$state";;
+  "plugin list")
+    if [ "$3" = "--json" ]; then
+      { cat "$state"; cut -d' ' -f1 "$costs"; } | awk 'NF' | awk 'BEGIN{printf "["} {printf "%s{\"id\":\"%s\",\"enabled\":true}", (NR>1?",":""), $1} END{print "]"}'
+    else sed 's/^/  > /' "$state"; fi;;
+  "plugin details") c=$(awk -v id="$3" '$1==id{print $2}' "$costs"); echo "$3"; echo "  Always-on:   ~${c:-0} tok   added to every session";;
   "plugin install") echo "$3" >> "$state";;
   "plugin uninstall") grep -v "^$3\$" "$state" > "$state.t"; mv "$state.t" "$state";;
   "mcp list") echo "github: npx github-mcp";;

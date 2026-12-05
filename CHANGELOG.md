@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- **Doctor.** `token-doctor.sh` (in repos as `.claude/token-doctor.sh`, on laptops inside the plugin) names concrete fixes and changes nothing. Its biggest check measures each plugin's always-on cost with `claude plugin details` and names the heaviest ones; on the maintainer's account 37 plugins added about 67,000 tokens to every session, half of it from two plugins. Costs are cached for a day, so reports stay fast (about 3 seconds warm).
+- **Savings over time.** `/token-report` shows the last 7 days from RTK's own history next to Claude usage per day and the prompt-cache share, without storing anything new.
+- Fixed: plugin counts came from counting output lines (149 instead of 37); they now use `claude plugin list --json`. The context-mode check uses JSON too.
+- Fixed: no false "low cache share" warning when there is no usage data yet.
+- Tests: 20 (doctor checks one by one, cost ranking and cache reuse, false-alarm guard, report sections, identical doctor copies).
+
 ## 1.2.0
 
 - **Uninstall everywhere.** `scripts/uninstall.sh` removes the kit from a repo and keeps your own settings, hooks and commands. The laptop setup records what it adds in `~/.claude/token-kit.json`, and `setup.sh --uninstall` removes only those things.

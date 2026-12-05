@@ -10,7 +10,8 @@ Fewer tokens per Claude Code session, from the phone or the laptop. Nothing over
 | `model: sonnet`, subagents on Haiku | Everywhere | Cheaper default models (switch with `/model opus` when needed) |
 | Read denies (`node_modules`, `dist`, `build`...) | Everywhere | Keeps Claude out of generated files |
 | Tiny personal rules (setup script) | Cloud sessions | Terse replies, ranged reads, subagents for searches |
-| `/token-report` | Everywhere | RTK savings, CLAUDE.md size, hook and MCP counts |
+| `/token-report` | Everywhere | Savings over the last 7 days (RTK and Claude usage, prompt-cache share), the heaviest plugins by measured always-on tokens, and a doctor that names each fix |
+| `token-doctor.sh` | Everywhere | Read-only checks: plugins that add the most tokens to every session, MCP `alwaysLoad`, tool search turned off, Opus as default, CLAUDE.md size and `@` imports, more than one output rewriter, low prompt-cache share |
 | `laptop-plugin/` (`token-saver`) | Laptop only | `/token-setup` installs RTK globally, context-mode, ccusage |
 
 ## Phone setup (once)
