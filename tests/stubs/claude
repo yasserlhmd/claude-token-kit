@@ -1,0 +1,12 @@
+#!/bin/sh
+# Fake Claude Code CLI for tests: logs calls, remembers installed plugins in $STUB_STATE.
+echo "$*" >> "${STUB_LOG:-/dev/null}"
+state="${STUB_STATE:-/tmp/stub-plugins}"; touch "$state"
+case "$1 $2" in
+  "--version "*) echo "9.9.9 (Claude Code)";;
+  "plugin list") cat "$state";;
+  "plugin install") echo "$3" >> "$state";;
+  "plugin uninstall") grep -v "^$3\$" "$state" > "$state.t"; mv "$state.t" "$state";;
+  "mcp list") echo "github: npx github-mcp";;
+esac
+exit 0

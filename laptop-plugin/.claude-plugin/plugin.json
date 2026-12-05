@@ -1,6 +1,6 @@
 {
   "name": "token-saver",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "One-command setup and report for lower Claude Code token usage (RTK, context-mode, ccusage, model defaults).",
   "author": { "name": "Yaser" },
   "license": "MIT"

@@ -1,5 +1,7 @@
 # claude-token-kit
 
+![tests](https://github.com/yasserlhmd/claude-token-kit/actions/workflows/tests.yml/badge.svg)
+
 Fewer tokens per Claude Code session, from the phone or the laptop. Nothing overlaps, nothing runs twice, and per-command overhead is about 13 ms (measured).
 
 | Piece | Where | What it saves |
@@ -33,6 +35,25 @@ claude plugin install token-saver@claude-token-kit
 Restart Claude Code, run `/token-setup`, then `/usage` and press `f`.
 
 Do **not** add this plugin to your claude.ai account (Customize > Plugins): it would put its commands into every chat as skills.
+
+## Remove it
+
+Every part can be undone and only removes what the kit added:
+
+- **A repo:** in a cloud session on that repo, send:
+  > Run `curl -fsSL https://raw.githubusercontent.com/yasserlhmd/claude-token-kit/main/scripts/uninstall.sh | bash`, then commit and push.
+
+  Your own settings, hooks and commands stay. If you had set `model: sonnet` or one of the kit's read denies yourself, re-add it after.
+- **The cloud environment:** clear the Setup script and remove `CLAUDE_CODE_SUBAGENT_MODEL`.
+- **A laptop:** run `/token-setup --uninstall` in Claude Code. It reads `~/.claude/token-kit.json`, the list of what it added, and removes only those settings, the RTK hook and context-mode. Binaries stay installed.
+
+## Status
+
+The kit is being finished here first. It is not applied to other repos until it is final.
+
+## Tests
+
+`python -m pytest -q tests` (needs `jq`; `rtk` and `shellcheck` for the full run). CI runs the same on every push and weekly. The suite covers bootstrap into fresh and existing settings (no duplicates on re-run), uninstall that keeps your own settings, the cloud-only hook guard, laptop install idempotence (no extra backups on re-run), laptop uninstall back to your original settings, reports, manifests, shellcheck and the no em-dash rule.
 
 ## Limits
 

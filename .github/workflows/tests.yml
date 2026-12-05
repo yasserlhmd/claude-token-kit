@@ -1,0 +1,25 @@
+name: tests
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"   # weekly: catches upstream RTK changes
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y jq shellcheck
+          python -m pip install pytest
+      - name: RTK (open-source edition, same installer as the kit)
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh -o /tmp/rtk.sh
+          RTK_EDITION=oss sh /tmp/rtk.sh || RTK_EDITION=oss RTK_VERSION=v1.3.0 sh /tmp/rtk.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Unit and end-to-end tests
+        run: python -m pytest -q tests

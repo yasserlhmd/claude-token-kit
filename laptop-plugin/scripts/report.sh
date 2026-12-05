@@ -16,10 +16,18 @@ if have rtk && rtk --help 2>&1 | grep -qi gain; then rtk gain 2>/dev/null | head
 else echo "rtk not installed (run /token-setup)"; fi
 
 echo; echo "== Always-loaded context =="
-[ -f "$HOME/.claude/CLAUDE.md" ] && echo "~/.claude/CLAUDE.md: $(wc -l < "$HOME/.claude/CLAUDE.md") lines (target < 200)"
+[ -f "$HOME/.claude/CLAUDE.md" ] && echo "global CLAUDE.md: $(wc -l < "$HOME/.claude/CLAUDE.md") lines (target < 200)"
 [ -f CLAUDE.md ] && echo "./CLAUDE.md: $(wc -l < CLAUDE.md) lines"
 if [ -f "$S" ] && have jq; then
   echo "model: $(jq -r '.model // "default"' "$S")  |  subagents: $(jq -r '.env.CLAUDE_CODE_SUBAGENT_MODEL // "default"' "$S")"
   echo "PreToolUse hooks: $(jq '[.hooks.PreToolUse[]?] | length' "$S")"
 fi
 have claude && echo "MCP servers configured: $(claude mcp list 2>/dev/null | grep -c ':' || echo '?')"
+if have claude; then
+  plugins=$(claude plugin list 2>/dev/null | grep -c . || true)
+  echo "plugins installed: ${plugins:-?} (each adds its skill descriptions to every request)"
+fi
+if [ -f "$HOME/.claude/token-kit.json" ] && have jq; then
+  echo "token-kit added: $(jq -r '(.added // []) | join(", ")' "$HOME/.claude/token-kit.json")"
+fi
+exit 0
