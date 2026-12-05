@@ -130,14 +130,14 @@ def lsettings(go):
 def test_laptop_install_is_idempotent(laptop):
     out = laptop()
     s = lsettings(laptop)
-    assert s["model"] == "sonnet" and s["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "haiku" and s["cleanupPeriodDays"] == 90
+    assert s["model"] == "sonnet" and s["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "haiku" and "cleanupPeriodDays" not in s
     cmds = [h["command"] for g in s["hooks"]["PreToolUse"] for h in g["hooks"]]
     assert cmds.count("rtk hook claude") == 1
-    assert "context-mode@context-mode" in laptop.log.read_text()
-    assert set(json.loads((laptop.home / ".claude/token-kit.json").read_text())["added"]) == {"model", "subagent", "cleanup", "rtk-hook", "context-mode"}
+    assert "plugin install" not in laptop.log.read_text(), "context-mode is opt-in"
+    assert set(json.loads((laptop.home / ".claude/token-kit.json").read_text())["added"]) == {"model", "subagent", "rtk-hook"}
     backups = sorted(laptop.home.glob(".claude/settings.json.bak-*"))
     out2 = laptop()
-    assert "settings already set" in out2 and "rtk hook already registered" in out2 and "context-mode already installed" in out2
+    assert "settings already set" in out2 and "rtk hook already registered" in out2 and "context-mode not installed (opt-in" in out2
     assert sorted(laptop.home.glob(".claude/settings.json.bak-*")) == backups, "a re-run must not pile up backups"
     assert lsettings(laptop) == s
     assert "no duplicated hook commands" in out and "ms per command" in out
@@ -155,8 +155,70 @@ def test_laptop_keeps_user_choices_and_uninstall_restores(laptop):
     after.pop("hooks", None) if after.get("hooks") in ({}, {"PreToolUse": []}) else None
     assert after == before, after
     assert not (laptop.home / ".claude/token-kit.json").exists()
-    assert "plugin uninstall context-mode@context-mode" in laptop.log.read_text()
+    assert "plugin uninstall" not in laptop.log.read_text()
     assert "rtk hook removed" in out
+
+
+@needs_rtk
+def test_laptop_context_mode_only_when_asked_and_removed_on_uninstall(laptop):
+    laptop("--with-context-mode")
+    assert "plugin install context-mode@context-mode" in laptop.log.read_text()
+    assert "context-mode" in json.loads((laptop.home / ".claude/token-kit.json").read_text())["added"]
+    assert "context-mode already installed" in laptop("--with-context-mode")
+    laptop("--uninstall")
+    assert "plugin uninstall context-mode@context-mode" in laptop.log.read_text()
+
+
+def test_cloud_hook_fails_open_when_rtk_crashes(tmp_path):
+    bootstrap(tmp_path)
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "rtk").write_text("#!/bin/sh\necho partial\nexit 3\n")
+    (fake / "rtk").chmod(0o755)
+    r = run(["sh", str(tmp_path / ".claude/hooks/rtk-cloud.sh")], env={"PATH": f"{fake}:/usr/bin:/bin", "CLAUDE_CODE_REMOTE": "true"}, inp=GIT_STATUS)
+    assert r.returncode == 0 and r.stdout == "", "a crashing RTK must leave the command unchanged"
+
+
+def commands():
+    return list((KIT / ".claude/commands").glob("*.md")) + list((KIT / "laptop-plugin/commands").glob("*.md"))
+
+
+def test_commands_grant_only_their_own_scripts():
+    for f in commands():
+        t = f.read_text()
+        grants = re.search(r"^allowed-tools: (.*)$", t, re.M).group(1)
+        assert ":*" not in grants and "*" not in grants, f"{f.name}: wildcard grant {grants}"
+        assert "Bash(bash)" not in grants and "Bash(sh" not in grants, f"{f.name}: grants a whole shell"
+        allowed = re.findall(r"Bash\(([^)]*)\)", grants)
+        for line in re.findall(r"^!`(.*)`$", t, re.M):
+            assert "$ARGUMENTS" not in line and "$1" not in line, f"{f.name}: arguments inside a shell command"
+            assert line in allowed, f"{f.name}: '{line}' is not exactly a pre-approved command, so it could abort"
+            assert not re.search(r"[|;&<>]", line.replace("${CLAUDE_PLUGIN_ROOT}", "")), f"{f.name}: compound shell line"
+
+
+def test_scripts_never_abort_a_command(tmp_path):
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}  # no claude, no rtk, no jq stubs
+    for script in ("laptop-plugin/scripts/setup.sh", "laptop-plugin/scripts/report.sh", ".claude/token-doctor.sh"):
+        r = run(["bash", str(KIT / script)], cwd=tmp_path, env=env)
+        assert r.returncode == 0, f"{script} exited {r.returncode}: {r.stdout}"
+    (tmp_path / ".claude").mkdir(exist_ok=True)
+    (tmp_path / ".claude/settings.json").write_text("{not json")
+    r = run(["bash", str(KIT / "laptop-plugin/scripts/setup.sh")], env={**env, "PATH": f"{STUBS}:/usr/bin:/bin"})
+    assert r.returncode == 0 and "not valid JSON" in r.stdout and (tmp_path / ".claude/settings.json").read_text() == "{not json"
+
+
+def test_nothing_is_fetched_unpinned():
+    for f in list(KIT.rglob("*.sh")) + list(KIT.rglob("*.yml")) + commands():
+        if ".git" in f.parts or "tests" in f.parts:
+            continue
+        t = f.read_text()
+        assert "refs/heads/master" not in t and "@latest" not in t and "npx " not in t, f
+        assert "/tmp/rtk-install.sh" not in t, f"{f}: predictable temp file"
+
+
+def test_settings_have_no_read_denies_and_cloud_setup_keeps_existing_rules():
+    assert "permissions" not in json.loads((KIT / ".claude/settings.json").read_text())
+    assert "[ -f /root/.claude/CLAUDE.md ] ||" in (KIT / "scripts/cloud-setup.sh").read_text()
 
 
 def test_report_runs_with_stubs(tmp_path):

@@ -3,16 +3,6 @@
   "env": {
     "CLAUDE_CODE_SUBAGENT_MODEL": "haiku"
   },
-  "permissions": {
-    "deny": [
-      "Read(./node_modules/**)",
-      "Read(./dist/**)",
-      "Read(./build/**)",
-      "Read(./.next/**)",
-      "Read(./.venv/**)",
-      "Read(./coverage/**)"
-    ]
-  },
   "hooks": {
     "PreToolUse": [
       {

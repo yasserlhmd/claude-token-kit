@@ -2,7 +2,13 @@
 # token-doctor: read-only checks that name concrete fixes for token waste. Changes nothing.
 # Runs from a repo root (project files) and reads $HOME/.claude (user files) when present.
 # Output: "[fix] ..." lines, or "[ok] no fixes found". Always exits 0.
+exec 2>&1
 have() { command -v "$1" >/dev/null 2>&1; }
+if [ "${1:-}" = "--with-savings" ]; then
+  echo "== RTK savings in this session =="
+  if have rtk && rtk gain >/dev/null 2>&1; then rtk gain --daily 2>/dev/null | tail -n 6; else echo "rtk not installed"; fi
+  echo "== Doctor =="
+fi
 fixes=0
 fix() { printf '[fix] %s\n' "$*"; fixes=$((fixes + 1)); }
 U="$HOME/.claude/settings.json"; P=".claude/settings.json"

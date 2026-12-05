@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.4.0: safety and effectiveness review
+
+Critical:
+- **Commands pre-approved far too much.** `allowed-tools: Bash(bash:*)` let Claude run any bash command without asking while a command ran, so an instruction hidden in tool output could execute code. Each command now pre-approves exactly one command, and its shell line is exactly that command (enforced by a test), so it neither over-grants nor aborts.
+- **Arguments were placed inside a shell command** (`/token-setup --uninstall` via `$ARGUMENTS`), which the docs do not promise to escape. Uninstall is now its own command, `/token-uninstall`, with no arguments in any shell line.
+- **Unpinned code.** The RTK installer came from the `master` branch and the report could run `npx ccusage@latest`. The installer and binary are now pinned to v1.3.0 (the installer refuses binaries whose checksum does not match), and nothing is fetched unpinned. Installer downloads use private temp files.
+
+Effectiveness and harm:
+- context-mode is now opt-in (`setup.sh --with-context-mode`): it adds MCP tools and third-party hooks to every session, which costs more than it saves for most work.
+- Removed the read-deny rules (`node_modules`, `dist`, `build`...): they could stop Claude from opening files you asked about, and Grep and Glob already skip gitignored files.
+- No longer keeps 90 days of transcripts; the 7-day report does not need it, and less stored history is better for privacy.
+- The cloud hook fails open: if RTK is missing or errors, the command runs unchanged (it used `exec`).
+- Scripts never exit with an error code inside a command (that aborts the command silently); they print a `[warn]` line instead.
+- The cloud setup no longer overwrites an existing personal CLAUDE.md.
+- README: new Safety section, including a note that `model: sonnet` in a repo applies to everyone working in it.
+- Tests: 26 (exact grants, no arguments in shell lines, nothing unpinned, fail-open hook verified by mutation, scripts never abort, context-mode opt-in, invalid settings left untouched).
+
 ## 1.3.1
 
 - **Correction: plugin costs are now measured, not projected.** 1.3.0 ranked plugins with `claude plugin details`, whose projection overstates the real cost (about 67,000 tokens projected against about 15,700 measured on the same account). The doctor now reads `/context` from a real session start, which reflects Claude Code's trimmed skill list and gives the true per-plugin share. Measured once a day per project.

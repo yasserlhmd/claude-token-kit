@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Compact token-usage report: current block, savings over time, always-loaded context, doctor. Read-only.
 set -uo pipefail
+exec 2>&1
 have() { command -v "$1" >/dev/null 2>&1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
 S="$HOME/.claude/settings.json"
 SINCE="$(date -d '6 days ago' +%Y%m%d 2>/dev/null || date -v-6d +%Y%m%d)"
-CC() { if have ccusage; then ccusage "$@"; else npx -y ccusage@latest "$@"; fi; }
+CC() { if have ccusage; then ccusage "$@"; else return 1; fi; }   # no npx: never fetch unpinned code
 
 DOCTOR="$(bash "$HERE/doctor.sh")"   # first: it builds the plugin cost cache shown below
 
 echo "== Current 5-hour block =="
-CC blocks --active 2>/dev/null | tail -n 12 || echo "ccusage unavailable"
+CC blocks --active 2>/dev/null | tail -n 12 || echo "ccusage not installed (run /token-setup)"
 
 echo; echo "== Savings over time (last 7 days) =="
 if have rtk && rtk gain >/dev/null 2>&1 && have jq; then

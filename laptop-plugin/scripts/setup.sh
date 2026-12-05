@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
 # Claude Code token-saving setup for a laptop (Linux / macOS).
-#   setup.sh              install or update (safe to re-run; never duplicates)
-#   setup.sh --uninstall  remove only what this kit added (recorded in ~/.claude/token-kit.json)
+#   setup.sh                      install or update (safe to re-run; never duplicates)
+#   setup.sh --with-context-mode  also install context-mode (opt-in: adds MCP tools and hooks)
+#   setup.sh --uninstall          remove only what this kit added (recorded in ~/.claude/token-kit.json)
 #
-# Installs:  RTK (shell output), context-mode (MCP/web output), ccusage (usage reports)
-# Sets:      Sonnet default, Haiku subagents, MCP tool search left on, 90 days of history
+# Installs:  RTK (shell output, pinned and checksum-verified), ccusage (usage reports)
+# Sets:      Sonnet default, Haiku subagents, MCP tool search left on
 # Skips on purpose (overlap or low value): caveman, Serena, LLMLingua, claude-monitor
 
 set -uo pipefail
+exec 2>&1   # one stream for Claude to read
 
 CLAUDE_DIR="$HOME/.claude"
 SETTINGS="$CLAUDE_DIR/settings.json"
 LEDGER="$CLAUDE_DIR/token-kit.json"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-RTK_PIN="v1.3.0"
+RTK_PIN="v1.3.0"   # installer and binary pinned to one release; the installer verifies checksums
 MODE="${1:-install}"; [ -z "$MODE" ] && MODE=install
 
 ok()   { printf '  [ok]   %s\n' "$*"; }
@@ -43,11 +45,11 @@ save_settings() {  # write $1 (a file) to settings.json only if it changed, with
 }
 
 step "0. Prerequisites"
-have claude || { echo "Claude Code CLI not found. Install it first."; exit 1; }
-have jq || pkg jq || exit 1
+have claude || { echo "[warn] Claude Code CLI not found. Install it first."; exit 0; }
+have jq || pkg jq || { echo "[warn] jq is needed; install it and re-run."; exit 0; }
 mkdir -p "$CLAUDE_DIR"
 [ -f "$SETTINGS" ] || echo '{}' > "$SETTINGS"
-jq empty "$SETTINGS" 2>/dev/null || { echo "settings.json is not valid JSON. Fix it first."; exit 1; }
+jq empty "$SETTINGS" 2>/dev/null || { echo "[warn] settings.json is not valid JSON. Fix it first; nothing was changed."; exit 0; }
 [ -f "$LEDGER" ] || echo '{"added":[]}' > "$LEDGER"
 ok "claude $(claude --version 2>/dev/null | head -1)"
 
@@ -71,7 +73,6 @@ step "1. Model and context settings"
 tmp="$(mktemp)"; cp "$SETTINGS" "$tmp"
 if [ "$(jq -r '.model // empty' "$tmp")" = "" ]; then jq '.model = "sonnet"' "$tmp" > "$tmp.2" && mv "$tmp.2" "$tmp"; ledger_add model; fi
 if [ "$(jq -r '.env.CLAUDE_CODE_SUBAGENT_MODEL // empty' "$tmp")" = "" ]; then jq '.env = (.env // {}) | .env.CLAUDE_CODE_SUBAGENT_MODEL = "haiku"' "$tmp" > "$tmp.2" && mv "$tmp.2" "$tmp"; ledger_add subagent; fi
-if [ "$(jq -r '.cleanupPeriodDays // empty' "$tmp")" = "" ]; then jq '.cleanupPeriodDays = 90' "$tmp" > "$tmp.2" && mv "$tmp.2" "$tmp"; ledger_add cleanup; fi
 jq 'if (.env.ENABLE_TOOL_SEARCH // "") == "false" then del(.env.ENABLE_TOOL_SEARCH) else . end' "$tmp" > "$tmp.2" && mv "$tmp.2" "$tmp"
 save_settings "$tmp" && ok "settings updated (backup: $SETTINGS.bak-$STAMP)" || skip "settings already set"
 ok "model: $(jq -r '.model // "default"' "$SETTINGS")  |  subagents: $(jq -r '.env.CLAUDE_CODE_SUBAGENT_MODEL // "default"' "$SETTINGS")"
@@ -82,8 +83,10 @@ if is_rtk; then
 elif have rtk; then
   warn "a different 'rtk' binary is on PATH (unrelated crate). Remove it, then re-run."
 else
-  curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh -o /tmp/rtk-install.sh \
-    && { RTK_EDITION=oss sh /tmp/rtk-install.sh || RTK_EDITION=oss RTK_VERSION="$RTK_PIN" sh /tmp/rtk-install.sh; } >/dev/null 2>&1
+  inst="$(mktemp)"
+  curl -fsSL "https://raw.githubusercontent.com/rtk-ai/rtk/$RTK_PIN/install.sh" -o "$inst" \
+    && RTK_EDITION=oss RTK_VERSION="$RTK_PIN" sh "$inst" >/dev/null 2>&1
+  rm -f "$inst"
   export PATH="$HOME/.local/bin:$PATH"
   is_rtk && ok "rtk installed ($(rtk --version))" || warn "rtk install failed; see github.com/rtk-ai/rtk"
 fi
@@ -95,8 +98,10 @@ if is_rtk; then
   fi
 fi
 
-step "3. context-mode (sandboxes bulky MCP / web-fetch output)"
-if claude plugin list --json 2>/dev/null | jq -e 'any(.[]?; .id | startswith("context-mode@"))' >/dev/null 2>&1; then
+step "3. context-mode (optional: sandboxes bulky MCP / web-fetch output)"
+if [ "$MODE" != "--with-context-mode" ]; then
+  skip "context-mode not installed (opt-in: it adds MCP tools and hooks to every session; run setup.sh --with-context-mode if your sessions fetch big pages or logs)"
+elif claude plugin list --json 2>/dev/null | jq -e 'any(.[]?; .id | startswith("context-mode@"))' >/dev/null 2>&1; then
   skip "context-mode already installed"
 else
   claude plugin marketplace add mksglu/context-mode >/dev/null 2>&1 || true
@@ -108,7 +113,7 @@ step "4. ccusage (usage reports; no hooks, no runtime cost)"
 if have ccusage; then skip "ccusage already installed"
 elif have bun; then bun add -g ccusage >/dev/null 2>&1 && ok "ccusage installed (bun)"
 elif have npm; then npm i -g --prefix "$HOME/.local" ccusage >/dev/null 2>&1 && ok "ccusage installed to ~/.local/bin"
-else warn "no npm or bun; use: npx ccusage@latest"; fi
+else warn "no npm or bun: install Node.js, then re-run to get usage reports"; fi
 
 step "5. Overlap and speed check"
 dupes=$(jq '[.hooks.PreToolUse[]?.hooks[]?.command // empty] | group_by(.) | map(select(length>1)) | length' "$SETTINGS")
@@ -128,3 +133,4 @@ cat <<'EOF'
   /context   see what fills the window (MCP, skills, memory)
   Remove later:  bash setup.sh --uninstall   (undoes only what this kit added)
 EOF
+exit 0

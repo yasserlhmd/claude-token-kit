@@ -21,7 +21,6 @@ else
   jq --argjson kit "$kit_settings" '
     (if .model == null then .model = $kit.model else . end)
     | .env = ($kit.env + (.env // {}))
-    | .permissions.deny = (((.permissions.deny // []) + $kit.permissions.deny) | unique)
     | .hooks.PreToolUse = (
         (.hooks.PreToolUse // []) as $cur
         | if ([$cur[]?.hooks[]?.command] | any(test("rtk-cloud.sh|rtk hook claude")))

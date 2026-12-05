@@ -3,7 +3,7 @@ on:
   push:
   pull_request:
   schedule:
-    - cron: "23 4 * * 1"   # weekly: catches upstream RTK changes
+    - cron: "23 4 * * 1"   # weekly: keeps the pinned toolchain honest
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -18,8 +18,8 @@ jobs:
           python -m pip install pytest
       - name: RTK (open-source edition, same installer as the kit)
         run: |
-          curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh -o /tmp/rtk.sh
-          RTK_EDITION=oss sh /tmp/rtk.sh || RTK_EDITION=oss RTK_VERSION=v1.3.0 sh /tmp/rtk.sh
+          curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/v1.3.0/install.sh -o /tmp/rtk.sh
+          RTK_EDITION=oss RTK_VERSION=v1.3.0 sh /tmp/rtk.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Unit and end-to-end tests
         run: python -m pytest -q tests

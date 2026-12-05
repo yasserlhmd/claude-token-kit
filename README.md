@@ -8,11 +8,10 @@ Fewer tokens per Claude Code session, from the phone or the laptop. Nothing over
 |---|---|---|
 | RTK hook (`.claude/hooks/rtk-cloud.sh`) | Cloud sessions | Compacts git, test, build and lint output before Claude reads it |
 | `model: sonnet`, subagents on Haiku | Everywhere | Cheaper default models (switch with `/model opus` when needed) |
-| Read denies (`node_modules`, `dist`, `build`...) | Everywhere | Keeps Claude out of generated files |
 | Tiny personal rules (setup script) | Cloud sessions | Terse replies, ranged reads, subagents for searches |
 | `/token-report` | Everywhere | Savings over the last 7 days (RTK and Claude usage, prompt-cache share), the heaviest plugins by measured always-on tokens, and a doctor that names each fix |
 | `token-doctor.sh` | Everywhere | Read-only checks: plugins that add the most tokens to every session (measured with `/context`), MCP `alwaysLoad`, tool search turned off, Opus as default, CLAUDE.md size and `@` imports, more than one output rewriter, low prompt-cache share |
-| `laptop-plugin/` (`token-saver`) | Laptop only | `/token-setup` installs RTK globally, context-mode, ccusage |
+| `laptop-plugin/` (`token-saver`) | Laptop only | `/token-setup` installs RTK (pinned, checksum-verified) and ccusage, sets model defaults; `/token-uninstall` removes only what it added; context-mode is opt-in |
 
 ## Phone setup (once)
 
@@ -33,7 +32,7 @@ Fewer tokens per Claude Code session, from the phone or the laptop. Nothing over
 claude plugin marketplace add yasserlhmd/claude-token-kit
 claude plugin install token-saver@claude-token-kit
 ```
-Restart Claude Code, run `/token-setup`, then `/usage` and press `f`.
+Restart Claude Code, run `/token-setup`, then `/usage` and press `f`. For sessions that fetch big pages or logs, add context-mode from a terminal: `bash <plugin>/scripts/setup.sh --with-context-mode`.
 
 Do **not** add this plugin to your claude.ai account (Customize > Plugins): it would put its commands into every chat as skills.
 
@@ -46,7 +45,16 @@ Every part can be undone and only removes what the kit added:
 
   Your own settings, hooks and commands stay. If you had set `model: sonnet` or one of the kit's read denies yourself, re-add it after.
 - **The cloud environment:** clear the Setup script and remove `CLAUDE_CODE_SUBAGENT_MODEL`.
-- **A laptop:** run `/token-setup --uninstall` in Claude Code. It reads `~/.claude/token-kit.json`, the list of what it added, and removes only those settings, the RTK hook and context-mode. Binaries stay installed.
+- **A laptop:** run `/token-uninstall` in Claude Code. It reads `~/.claude/token-kit.json`, the list of what it added, and removes only those settings, the RTK hook and context-mode. Binaries stay installed.
+
+## Safety
+
+- Commands only pre-approve their own script, nothing else; no arguments are passed into shell commands.
+- RTK's installer and binary are pinned to one release, and the installer refuses binaries whose checksum does not match. Nothing is fetched unpinned (no `@latest`, no `npx`).
+- The cloud hook fails open: if RTK is missing or errors, your command runs unchanged.
+- No read-deny rules: Claude can still open build output or dependencies when you ask (Grep and Glob already skip gitignored files).
+- `model: sonnet` in a repo's settings applies to everyone who works in that repo; leave it out of shared team repos if they prefer another default.
+- The doctor runs `claude -p "/context"` once a day per project to measure what loads at session start; it reads, never changes anything.
 
 ## What it does not do
 

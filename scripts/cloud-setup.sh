@@ -3,19 +3,19 @@
 # Runs as root before Claude Code starts. Cached for about 7 days if it ends in < ~5 min.
 # Never fails the session: always exits 0.
 
-RTK_PIN="v1.3.0"   # fallback version if the "latest" lookup is blocked
+RTK_PIN="v1.3.0"   # installer and binary pinned to one release; the installer verifies checksums
 
 if ! command -v rtk >/dev/null 2>&1 && [ ! -x /root/.local/bin/rtk ]; then
-  curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh -o /tmp/rtk-install.sh \
-    && { RTK_EDITION=oss sh /tmp/rtk-install.sh \
-         || RTK_EDITION=oss RTK_VERSION="$RTK_PIN" sh /tmp/rtk-install.sh; } \
-    || true
+  inst="$(mktemp)"
+  curl -fsSL "https://raw.githubusercontent.com/rtk-ai/rtk/$RTK_PIN/install.sh" -o "$inst" \
+    && RTK_EDITION=oss RTK_VERSION="$RTK_PIN" sh "$inst" || true
+  rm -f "$inst"
 fi
 [ -x /root/.local/bin/rtk ] && ln -sf /root/.local/bin/rtk /usr/local/bin/rtk
 
 # Personal rules for every cloud session (kept tiny: it loads on every turn).
 mkdir -p /root/.claude
-cat > /root/.claude/CLAUDE.md <<'EOF'
+[ -f /root/.claude/CLAUDE.md ] || cat > /root/.claude/CLAUDE.md <<'EOF'
 - Be terse. No recaps of what you did unless asked.
 - Search with rg first, then read only the needed line ranges.
 - Send broad searches and log digging to a subagent; return a short summary.

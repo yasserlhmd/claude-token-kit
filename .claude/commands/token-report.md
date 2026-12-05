@@ -1,8 +1,8 @@
 ---
 description: Token savings and context bloat for this session
-allowed-tools: Bash(sh:*), Bash(bash:*)
+allowed-tools: Bash(bash .claude/token-doctor.sh --with-savings)
 ---
 
-!`sh -c 'command -v rtk >/dev/null && rtk gain --daily 2>/dev/null | tail -n 6 || echo "rtk: not installed"; echo "remote: ${CLAUDE_CODE_REMOTE:-false} | subagents: ${CLAUDE_CODE_SUBAGENT_MODEL:-default}"; echo "== Doctor =="; bash .claude/token-doctor.sh' 2>&1`
+!`bash .claude/token-doctor.sh --with-savings`
 
-Summarize the output in at most 5 lines: RTK savings in this session, then every [fix] line in plain words with the biggest first. Remind me that real plan limits are in Settings > Usage, and that /usage and /context show what fills this session. Run nothing else.
+Summarize in at most 5 lines: RTK savings, then every [fix] line in plain words, biggest first. Remind me that real plan limits are in Settings > Usage, and that /usage and /context show what fills this session. Do not run any other command.
